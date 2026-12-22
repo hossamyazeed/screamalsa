@@ -38,3 +38,24 @@ dkms install -m snd-screamalsa -v 2.0.1
 the directory version `2.0.0`.
 
 License: GPL-2. See `LICENSE`.
+
+## Complete signal chain
+
+ScreamALSA is the sender/core half of the chain:
+
+```text
+ScreamALSA virtual ALSA card (sender) -> Scream UDP :4011 -> receiver/target
+```
+
+Receiver options:
+
+- **scream2diretta** (open source, MPL-2.0) — Scream UDP to Diretta relay:
+  https://github.com/hossamyazeed/scream2diretta
+  (fork of https://github.com/ayanamilee/scream2diretta). Building its Diretta
+  output requires the proprietary Diretta Host SDK, which is not included.
+- **apscream** (closed-source binary from Album Player) — official distribution
+  archive: https://albumplayer.ru/asioscream4.zip (`LinuxReceiver/x64/apscream64.tar.gz`).
+  Source is not available, so it is not redistributed here.
+
+The Diretta target stack (`diretta_alsa_target` / AudioLinux packages) is also
+proprietary and not included.
