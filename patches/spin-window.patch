@@ -1,0 +1,47 @@
+--- a/snd-screamalsa.c
++++ b/snd-screamalsa.c
+@@ -29,6 +29,7 @@
+ #include <linux/kthread.h>
+ #include <linux/wait.h>
+ #include <linux/delay.h>
++#include <linux/processor.h>
+ #include <linux/ktime.h>
+ #include <linux/version.h>
+ 
+@@ -110,6 +111,13 @@
+ module_param(silence_timeout_ms, int, 0644);
+ MODULE_PARM_DESC(silence_timeout_ms, "Suspend TX after this many ms of byte-identical PCM payload (0 = always transmit)");
+ 
++/* Hybrid sleep+spin pacing: after the periodic hrtimer wakeup, busy-wait the
++ * last spin_window_us microseconds of each packet period so the packet leaves
++ * on the absolute grid. 0 = original pure-hrtimer sleep. */
++static int spin_window_us = 0;
++module_param(spin_window_us, int, 0644);
++MODULE_PARM_DESC(spin_window_us, "Spin this many us before each packet deadline (0 = off)");
++
+ #define DRIVER_NAME "ScreamALSA"
+ static struct snd_card *scream_card_ptr = NULL;
+ static struct platform_device *scream_pdev = NULL;
+@@ -599,8 +607,20 @@
+                 if (ktime_compare(ktime_get(), next_wake) > 0) {
+                      next_wake = ktime_get();
+                 } else {
+-                     set_current_state(TASK_INTERRUPTIBLE);
+-                     schedule_hrtimeout(&next_wake, HRTIMER_MODE_ABS);
++                     u32 spin_ns = spin_window_us > 0 ? (u32)min_t(int, spin_window_us, 1000) * 1000U : 0;
++                     ktime_t sleep_until = ktime_sub(next_wake, ns_to_ktime(spin_ns));
++
++                     if (spin_ns && ktime_compare(ktime_get(), sleep_until) < 0) {
++                         set_current_state(TASK_INTERRUPTIBLE);
++                         schedule_hrtimeout(&sleep_until, HRTIMER_MODE_ABS);
++                     }
++                     if (spin_ns) {
++                         while (ktime_before(ktime_get(), next_wake) && !kthread_should_stop())
++                             cpu_relax();
++                     } else {
++                         set_current_state(TASK_INTERRUPTIBLE);
++                         schedule_hrtimeout(&next_wake, HRTIMER_MODE_ABS);
++                     }
+                 }
+             }
+ 
